@@ -3,6 +3,7 @@
 from banco import criar_tabelas
 from coleta import coletar
 from config import BENCHMARK, TEMAS_ETFS, TODOS_OS_TICKERS
+from historico import gravar_retrato
 from notificacao import enviar_pdf
 from relatorio import gerar_relatorio
 from score import calcular_score
@@ -49,6 +50,9 @@ def main():
     print("Calculando scores por tema...")
     temas = calcular_scores_por_tema()
     print(f"Temas: {len(temas)}")
+
+    if temas:
+        gravar_retrato(temas[0]["data_semana"])
 
     print("Gerando relatorio...")
     html, pdf, resumo = gerar_relatorio()

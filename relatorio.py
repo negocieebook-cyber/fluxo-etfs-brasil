@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from banco import conectar, criar_tabelas
+from historico import carregar as carregar_historico
 from metricas import carregar_precos
 from tema import calcular_scores_por_tema
 
@@ -91,7 +92,76 @@ CSS = """
   li{margin-bottom:5px}
   .bloco{padding:2px 6px;border-radius:5px;font-size:10.5px}
   .b-entrando{background:#12261a;color:var(--verde)} .b-saindo{background:#251a1a;color:var(--vermelho)}
+  .tl th,.tl td{border:1px solid var(--borda)}
+  .tl .s{text-align:right;font-variant-numeric:tabular-nums;padding:6px 8px;min-width:38px}
+  .tl .top{background:#12261a;font-weight:700}
+  .tl .sem{color:#39404e}
 """
+
+
+def _linha_do_tempo_html():
+    """Grade dos ETFs que entraram no Top 3 nas ultimas semanas."""
+    df = carregar_historico()
+    if df is None or df.empty:
+        return ""
+
+    df = df.copy()
+    df["data_semana"] = pd.to_datetime(df["data_semana"])
+    semanas = sorted(df["data_semana"].dt.normalize().unique())[-6:]
+    rotulos = [s.strftime("%d/%m") for s in semanas]
+
+    por_semana = {}
+    top_por_semana = {}
+    for s in semanas:
+        sub = df[df["data_semana"].dt.normalize() == s].sort_values("score", ascending=False)
+        por_semana[s] = {
+            r.ticker: (i, float(r.score)) for i, r in enumerate(sub.itertuples())
+        }
+        top_por_semana[s] = set(sub["ticker"].iloc[:3]) if not sub.empty else set()
+
+    tickers_top = sorted({t for conjunto in top_por_semana.values() for t in conjunto})
+    if not tickers_top:
+        return ""
+
+    def _tema(ticker):
+        tema = df[df["ticker"] == ticker]["tema"]
+        return tema.iloc[0] if not tema.empty else "Outro"
+
+    def _celula(score, pos, s, ticker):
+        if pos is None:
+            return "<td class='tl s sem'>—</td>"
+        cor = "var(--verde)" if score >= 60 else ("var(--amarelo)" if score >= 40 else "var(--vermelho)")
+        cls = "top" if pos < 3 else ""
+        return f"<td class='tl s {cls}' style='color:{cor}'>{score:.0f}</td>"
+
+    linhas = []
+    for ticker in tickers_top:
+        ocorrencias = sum(1 for s in semanas if ticker in top_por_semana[s])
+        cels = []
+        for s in semanas:
+            info = por_semana[s].get(ticker)
+            cels.append(_celula(info[1] if info else None, info[0] if info else None, s, ticker))
+        linhas.append(
+            f"<tr><td style='font-weight:700'>{ticker}</td><td>{_tema(ticker)}</td>"
+            f"{''.join(cels)}<td class='num'>{ocorrencias}/{len(semanas)}</td></tr>"
+        )
+
+    # ordena por numero de ocorrencias (desc) extraido da coluna Top
+    def _n_top(linha):
+        return int(linha.rsplit("<td class='num'>", 1)[1].split("/")[0])
+    linhas.sort(key=_n_top, reverse=True)
+
+    return (
+        "<h2>🌐 Linha do tempo — ETFs que mais se destacaram</h2>"
+        "<p style='font-size:12px;color:var(--cinza)'>Score semanal dos ETFs que "
+        "entraram no Top 3 em uma das últimas semanas. Fundo verde-escuro = estava entre "
+        "os 3 melhores daquela semana. Coluna Top = em quantas semanas entrou no pódio.</p>"
+        "<table class='tl'><thead><tr><th>ETF</th><th>Tema</th>"
+        + "".join(f"<th class='num'>{r}</th>" for r in rotulos)
+        + "<th class='num'>Top</th></tr></thead><tbody>"
+        + "".join(linhas)
+        + "</tbody></table>"
+    )
 
 
 def _html(temas, data_semana):
@@ -148,6 +218,8 @@ def _html(temas, data_semana):
         for t in saindo
     ) or "<li>Nenhum tema com saída marcante.</li>"
 
+    linha_tempo = _linha_do_tempo_html()
+
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Fluxo de ETFs — Brasil</title><style>{CSS}</style></head><body>
 <h1>Fluxo de ETFs — Brasil</h1>
@@ -190,6 +262,8 @@ def _html(temas, data_semana):
 <p style="font-size:12px;color:var(--cinza)">CF = Capital Flow (0-40): mais alto = mais dinheiro entrando no fundo.
 UDVR/DDVR = volume médio em dias de alta / baixa vs média 30 dias (&gt;1.5x indica acumulação/distribuição).</p>
 {''.join(temas_html)}
+
+{linha_tempo}
 
 <div class="foot">Relatório educacional — não constitui recomendação de investimento.
 Dados podem conter atrasos, falhas de fonte ou histórico insuficiente.</div>

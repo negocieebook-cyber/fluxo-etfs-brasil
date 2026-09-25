@@ -11,6 +11,9 @@ jobs:
   fluxo-etfs:
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: write
+
     env:
       TOKEN_BRAPI: ${{ secrets.TOKEN_BRAPI }}
       TOKEN_TELEGRAM: ${{ secrets.TOKEN_TELEGRAM }}
@@ -35,3 +38,15 @@ jobs:
 
       - name: Run Fluxo ETF Brasil
         run: python main.py
+
+      - name: Commit historico semanal
+        run: |
+          git config user.name "fluxo-etfs-bot"
+          git config user.email "fluxo-etfs-bot@users.noreply.github.com"
+          git add historico/semanal.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "Historico semanal $(date +%F)"
+            git push
+          else
+            echo "historico sem mudanca; nada a salvar"
+          fi
