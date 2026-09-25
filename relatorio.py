@@ -99,68 +99,144 @@ CSS = """
 """
 
 
-def _linha_do_tempo_html():
-    """Grade dos ETFs que entraram no Top 3 nas ultimas semanas."""
+def _grafico_evolucao_html():
+    """Grafico de linhas SVG: evolucao do score por ETF ao longo do ano.
+
+    Mostra as semanas do ano da ultima semana registrada (acumula no CSV, que
+    guarda historicos anteriores para consulta). ETFs = os que ja entraram no
+    Top 3. Cor da linha = ganhando forca (verde) / perdendo forca (vermelho) /
+    estavel (amarelo).
+    """
     df = carregar_historico()
     if df is None or df.empty:
         return ""
 
     df = df.copy()
     df["data_semana"] = pd.to_datetime(df["data_semana"])
-    semanas = sorted(df["data_semana"].dt.normalize().unique())[-6:]
-    rotulos = [s.strftime("%d/%m") for s in semanas]
+    todas = sorted(df["data_semana"].dt.normalize().unique())
+    ano = todas[-1].year
+    semanas = sorted({s for s in todas if s.year == ano})
+    if len(semanas) < 1:
+        semanas = todas[-26:]
 
-    por_semana = {}
+    # ETFs que ja entraram no Top 3 em alguma semana do ano (para nao poluir)
     top_por_semana = {}
     for s in semanas:
         sub = df[df["data_semana"].dt.normalize() == s].sort_values("score", ascending=False)
-        por_semana[s] = {
-            r.ticker: (i, float(r.score)) for i, r in enumerate(sub.itertuples())
-        }
         top_por_semana[s] = set(sub["ticker"].iloc[:3]) if not sub.empty else set()
-
-    tickers_top = sorted({t for conjunto in top_por_semana.values() for t in conjunto})
-    if not tickers_top:
+    tickers = sorted({t for conjunto in top_por_semana.values() for t in conjunto})[:10]
+    if not tickers:
         return ""
 
     def _tema(ticker):
         tema = df[df["ticker"] == ticker]["tema"]
         return tema.iloc[0] if not tema.empty else "Outro"
 
-    def _celula(score, pos, s, ticker):
-        if pos is None:
-            return "<td class='tl s sem'>—</td>"
-        cor = "var(--verde)" if score >= 60 else ("var(--amarelo)" if score >= 40 else "var(--vermelho)")
-        cls = "top" if pos < 3 else ""
-        return f"<td class='tl s {cls}' style='color:{cor}'>{score:.0f}</td>"
-
-    linhas = []
-    for ticker in tickers_top:
-        ocorrencias = sum(1 for s in semanas if ticker in top_por_semana[s])
-        cels = []
+    def _serie(ticker):
+        sub = df[df["ticker"] == ticker]
+        pontos = []
         for s in semanas:
-            info = por_semana[s].get(ticker)
-            cels.append(_celula(info[1] if info else None, info[0] if info else None, s, ticker))
-        linhas.append(
-            f"<tr><td style='font-weight:700'>{ticker}</td><td>{_tema(ticker)}</td>"
-            f"{''.join(cels)}<td class='num'>{ocorrencias}/{len(semanas)}</td></tr>"
+            reg = sub[sub["data_semana"].dt.normalize() == s]
+            if not reg.empty:
+                pontos.append((s, float(reg["score"].iloc[0])))
+        return pontos
+
+    def _tendencia(pontos):
+        """Compara as ultimas 3 semanas com as 3 anteriores (estavel p/ poucos dados)."""
+        if len(pontos) < 2:
+            return "estavel", 0.0
+        if len(pontos) >= 6:
+            recente = sum(p for _, p in pontos[-3:]) / 3
+            anterior = sum(p for _, p in pontos[-6:-3]) / 3
+            delta = recente - anterior
+        else:
+            delta = pontos[-1][1] - pontos[0][1]
+        if delta >= 3:
+            return "sobe", delta
+        if delta <= -3:
+            return "desce", delta
+        return "estavel", delta
+
+    # geometria do SVG (proporcao 16:7)
+    W, H = 920, 380
+    L, R, T, B = 54, 18, 20, 46
+    pw, ph = W - L - R, H - T - B
+    y_max = 100.0
+
+    def px(i):
+        return L + (pw * i) / (len(semanas) - 1) if len(semanas) > 1 else L + pw / 2
+
+    def py(score):
+        return T + ph * (1 - score / y_max)
+
+    constr = []
+    for nivel in range(0, 101, 25):
+        constr.append(
+            f"<line x1='{L}' y1='{py(nivel):.1f}' x2='{L + pw}' y2='{py(nivel):.1f}' "
+            f"stroke='#2a3140' stroke-width='1'/>"
+            f"<text x='{L - 8}' y='{py(nivel) + 3:.1f}' text-anchor='end' "
+            f"fill='#9aa4b2' font-size='11'>{nivel}</text>"
         )
 
-    # ordena por numero de ocorrencias (desc) extraido da coluna Top
-    def _n_top(linha):
-        return int(linha.rsplit("<td class='num'>", 1)[1].split("/")[0])
-    linhas.sort(key=_n_top, reverse=True)
+    xlabels = ""
+    if len(semanas) <= 16:
+        passo = 1
+    elif len(semanas) <= 30:
+        passo = 2
+    else:
+        passo = 4
+    for i, s in enumerate(semanas):
+        if i % passo != 0 and i != len(semanas) - 1:
+            continue
+        xlabels += (
+            f"<text x='{px(i):.1f}' y='{H - 22}' text-anchor='middle' "
+            f"fill='#9aa4b2' font-size='10.5'>{s.strftime('%d/%m')}</text>"
+        )
+
+    linhas_svg = []
+    legenda = []
+    for ticker in tickers:
+        pontos = _serie(ticker)
+        if not pontos:
+            continue
+        tend, delta = _tendencia(pontos)
+        cor = {"sobe": "#3fb950", "desce": "#f85149", "estavel": "#d29922"}[tend]
+        coords = " ".join(f"{px(i):.1f},{py(v):.1f}" for i, (_, v) in enumerate(pontos) if _ in semanas)
+        if len(pontos) >= 2:
+            linhas_svg.append(
+                f"<polyline points='{coords}' fill='none' stroke='{cor}' stroke-width='2.5' "
+                f"stroke-linejoin='round' stroke-linecap='round'/>"
+            )
+        ult_x, ult_y = px(pontos[-1][0] and semanas.index(pontos[-1][0])), py(pontos[-1][1])
+        linhas_svg.append(
+            f"<circle cx='{ult_x:.1f}' cy='{ult_y:.1f}' r='4' fill='{cor}' "
+            f"stroke='#0e1116' stroke-width='1.5'/>"
+        )
+        seta = "▲" if tend == "sobe" else ("▼" if tend == "desce" else "◆")
+        legenda.append(
+            f"<li><span style='display:inline-block;width:10px;height:10px;border-radius:2px;"
+            f"background:{cor};margin-right:7px;vertical-align:middle'></span>"
+            f"<b>{ticker}</b> <span style='color:var(--cinza)'>{_tema(ticker)}</span>"
+            f" — score <b>{pontos[-1][1]:.0f}</b> "
+            f"{seta} {abs(delta):.0f} pts"
+            f"<span style='color:var(--cinza);font-size:11px'> · {len(pontos)} sem</span></li>"
+        )
+
+    svg = (
+        f"<div style='background:var(--card);border:1px solid var(--borda);border-radius:10px;padding:12px'>"
+        f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block'>"
+        + "".join(constr) + "" + xlabels + "".join(linhas_svg)
+        + f"</svg></div>"
+    )
 
     return (
-        "<h2>🌐 Linha do tempo — ETFs que mais se destacaram</h2>"
-        "<p style='font-size:12px;color:var(--cinza)'>Score semanal dos ETFs que "
-        "entraram no Top 3 em uma das últimas semanas. Fundo verde-escuro = estava entre "
-        "os 3 melhores daquela semana. Coluna Top = em quantas semanas entrou no pódio.</p>"
-        "<table class='tl'><thead><tr><th>ETF</th><th>Tema</th>"
-        + "".join(f"<th class='num'>{r}</th>" for r in rotulos)
-        + "<th class='num'>Top</th></tr></thead><tbody>"
-        + "".join(linhas)
-        + "</tbody></table>"
+        "<h2>📈 Evolução — quem está subindo e quem perde força</h2>"
+        f"<p style='font-size:12px;color:var(--cinza)'>Score semanal dos ETFs que já "
+        f"lideraram neste ano ({ano}). Verde = ganhando força · vermelho = perdendo força "
+        f"· amarelo = estável. O histórico completo é acumulado no repositório a cada "
+        f"sábado e permanece para consulta (anos anteriores não são apagados).</p>"
+        + svg
+        + f"<ul style='list-style:none;padding:0;margin:12px 0 0;columns:2;column-gap:24px'>{''.join(legenda)}</ul>"
     )
 
 
@@ -218,7 +294,7 @@ def _html(temas, data_semana):
         for t in saindo
     ) or "<li>Nenhum tema com saída marcante.</li>"
 
-    linha_tempo = _linha_do_tempo_html()
+    linha_tempo = _grafico_evolucao_html()
 
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Fluxo de ETFs — Brasil</title><style>{CSS}</style></head><body>
