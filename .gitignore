@@ -1,0 +1,11 @@
+# venv e cache
+venv/
+__pycache__/
+*.pyc
+
+# segredos e dados locais (nao subir para o Git)
+segredos.py
+dados/
+
+# saidas geradas
+saidas/

@@ -1,0 +1,7 @@
+requests
+yfinance
+pandas
+numpy
+jinja2
+playwright
+python-telegram-bot
