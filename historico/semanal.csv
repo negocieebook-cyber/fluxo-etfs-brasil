@@ -109,3 +109,25 @@ data_semana;ticker;tema;score;cf;trend;mom;fluxo;volume_relative;rs_ratio
 2026-10-23;HASH11;Cripto;24.04;7.47;14.0;2.58;Saindo;0.83;89.39
 2026-10-23;CRPT11;Cripto;35.58;3.07;19.0;13.51;Saindo;0.34;97.24
 2026-10-23;XINA11;China;14.59;10.72;0.0;3.87;Neutro;1.19;83.12
+2026-10-30;BOVA11;Outro;60.62;37.72;13.0;9.9;Entrando (forte);1.89;100.0
+2026-10-30;BOVV11;Ibovespa (Amplo BR);40.9;18.0;13.0;9.9;Entrando;2.89;100.06
+2026-10-30;BOVB11;Ibovespa (Amplo BR);40.9;18.0;13.0;9.9;Entrando;2.0;99.96
+2026-10-30;BRAZ11;Ibovespa (Amplo BR);23.37;0.47;13.0;9.9;Saindo;0.02;101.05
+2026-10-30;DIVO11;Dividendos / Valor;40.9;18.0;13.0;9.9;Entrando;2.25;100.12
+2026-10-30;SMAL11;Small Caps;32.0;14.4;13.0;4.6;Neutro;1.6;89.75
+2026-10-30;SMAB11;Small Caps;19.72;6.73;8.0;4.99;Saindo;0.75;90.26
+2026-10-30;SMAC11;Small Caps;24.35;11.28;8.0;5.06;Neutro;1.25;90.25
+2026-10-30;FIND11;Financeiro;34.31;16.96;13.0;4.35;Entrando;1.88;91.29
+2026-10-30;ISUS11;ESG / Sustentabilidade;23.6;3.8;13.0;6.81;Saindo;0.42;93.8
+2026-10-30;BBOI11;Agro / Commodities;71.31;14.22;30.0;27.09;Neutro;0.71;117.04
+2026-10-30;IVVB11;EUA (S&P 500);98.18;40.0;30.0;28.18;Entrando (forte);2.39;117.16
+2026-10-30;SPXI11;EUA (S&P 500);77.29;38.43;11.0;27.86;Entrando (forte);1.92;117.15
+2026-10-30;SPXB11;EUA (S&P 500);98.31;40.0;30.0;28.31;Entrando (forte);2.27;117.29
+2026-10-30;WRLD11;Global;77.94;25.29;25.0;27.64;Entrando;1.26;116.2
+2026-10-30;NASD11;Nasdaq / Tecnologia;94.34;40.0;30.0;24.34;Entrando (forte);2.02;113.38
+2026-10-30;UTEC11;Nasdaq / Tecnologia;94.36;40.0;30.0;24.36;Entrando (forte);2.86;113.52
+2026-10-30;GOLD11;Ouro;45.78;27.39;5.0;13.39;Entrando;1.37;108.63
+2026-10-30;BITH11;Cripto;75.8;32.69;19.0;24.1;Entrando (forte);1.63;113.63
+2026-10-30;HASH11;Cripto;62.57;34.89;14.0;13.68;Entrando (forte);1.74;112.05
+2026-10-30;CRPT11;Cripto;77.97;30.27;22.0;25.7;Entrando (forte);1.51;120.2
+2026-10-30;XINA11;China;70.44;40.0;5.0;25.44;Entrando (forte);2.39;111.59
