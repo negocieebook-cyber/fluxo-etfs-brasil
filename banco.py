@@ -63,6 +63,19 @@ def criar_tabelas():
             _garantir_coluna(conn, "scores", coluna, tipo)
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS macro (
+                simbolo TEXT PRIMARY KEY,
+                nome TEXT,
+                data TEXT,
+                valor REAL,
+                var_5d REAL,
+                var_20d REAL,
+                atualizado_em TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS scores_tema (
                 tema TEXT NOT NULL,
                 data_semana TEXT NOT NULL,

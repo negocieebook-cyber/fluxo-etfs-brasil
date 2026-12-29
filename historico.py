@@ -38,6 +38,8 @@ COLUNAS = [
     "rs_ratio",
     "rs_momentum",
     "acima_200",
+    "UDVR",
+    "DDVR",
 ]
 
 
@@ -56,7 +58,7 @@ def exportar_historico():
         linhas = conn.execute(
             """
             SELECT data_semana, ticker, score, cf, trend, mom, volume_relative,
-                   rs_ratio, rs_momentum, acima_200
+                   rs_ratio, rs_momentum, acima_200, UDVR, DDVR
             FROM scores
             ORDER BY data_semana, ticker
             """
@@ -64,7 +66,7 @@ def exportar_historico():
     registros = []
     regime = mapa_regime()
     for linha in linhas:
-        data_semana, ticker, score, cf, trend, mom, vol_rel, rs_ratio, rs_momentum, acima_200 = linha
+        data_semana, ticker, score, cf, trend, mom, vol_rel, rs_ratio, rs_momentum, acima_200, udvr, ddvr = linha
         if ticker not in mapa_tema:
             continue  # benchmark e ETFs fora dos temas nao entram no historico operavel
         regime_ok = bool(regime.get(data_semana, False))
@@ -82,6 +84,8 @@ def exportar_historico():
                 "rs_ratio": float(rs_ratio),
                 "rs_momentum": float(rs_momentum),
                 "acima_200": int(acima_200 or 0),
+                "UDVR": round(float(udvr), 2) if udvr is not None else None,
+                "DDVR": round(float(ddvr), 2) if ddvr is not None else None,
             }
         )
     with open(ARQUIVO, "w", encoding="utf-8", newline="") as f:

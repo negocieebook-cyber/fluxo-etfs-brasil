@@ -47,6 +47,19 @@ def _scores_por_ticker(data_semana):
         score = float(linha[2])
         cf = float(linha[3])
         acima_200 = int(linha[11] or 0)
+        udvr = float(linha[9] or 0)
+        ddvr = float(linha[10] or 0)
+        flags = []
+        if ddvr >= 67.0:
+            flags.append("DISTRIBUIÇÃO")
+        if udvr >= 83.0:
+            flags.append("ACUMULAÇÃO CONFIRMADA")
+        elif udvr >= 80.0:
+            flags.append("PADRÃO DE ACUMULAÇÃO")
+        elif udvr >= 61.0:
+            flags.append("ACÚMULO LEVE")
+        if score >= 60.0 and udvr <= 41.0 and acima_200:
+            flags.append("TAPE CONTRA")
         saida[ticker] = {
             "ticker": ticker,
             "data_semana": linha[1],
@@ -57,12 +70,12 @@ def _scores_por_ticker(data_semana):
             "rs_ratio": float(linha[6]),
             "rs_momentum": float(linha[7]),
             "volume_relative": float(linha[8]),
-            "UDVR": float(linha[9] or 0),
-            "DDVR": float(linha[10] or 0),
+            "UDVR": udvr,
+            "DDVR": ddvr,
             "acima_200": acima_200,
             "regime_ok": regime_ok,
             "fluxo": classificar_fluxo(cf, score, acima_200, regime_ok),
-            "flags": [],
+            "flags": flags,
         }
     return saida
 

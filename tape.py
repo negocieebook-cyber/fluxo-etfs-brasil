@@ -45,6 +45,33 @@ def _semana_alvo(df, data_semana=None):
     return pd.Timestamp(data_semana)
 
 
+def serie_tape(diario):
+    """UDVR/DDVR de cada semana fechada, ponto no tempo (volume financeiro)."""
+    df = diario.copy()
+    df["fechamento_anterior"] = df["fechamento"].shift(1)
+    df["vol_fin"] = df["volume"].astype(float) * df["fechamento"].astype(float)
+    saida = {}
+    for data_semana in df["fechamento"].resample("W-FRI").last().dropna().index:
+        inicio = data_semana - pd.Timedelta(days=4)
+        dias = df.loc[inicio:data_semana]
+        if dias.empty:
+            continue
+        altas = dias["fechamento"] > dias["fechamento_anterior"]
+        quedas = dias["fechamento"] < dias["fechamento_anterior"]
+        vol_total = float(dias["vol_fin"].sum())
+        vol_alta = float(dias.loc[altas, "vol_fin"].sum()) if int(altas.sum()) else 0.0
+        vol_queda = float(dias.loc[quedas, "vol_fin"].sum()) if int(quedas.sum()) else 0.0
+        udvr = (vol_alta / vol_total * 100.0) if vol_total > 0 else 0.0
+        ddvr = (vol_queda / vol_total * 100.0) if vol_total > 0 else 0.0
+        saida[data_semana.date().isoformat()] = {
+            "UDVR": round(udvr, 2),
+            "DDVR": round(ddvr, 2),
+            "up_day_vol_pct": round(udvr, 2),
+            "down_day_vol_pct": round(ddvr, 2),
+        }
+    return saida
+
+
 def _flag_top(ticker, data_semana, score):
     if score is None or score < SCORE_MODERADO:
         return []
@@ -80,9 +107,10 @@ def calcular_tape(ticker, data_semana=None, score=None):
     dias_queda = dias_semana["fechamento"] < dias_semana["fechamento_anterior"]
     dias_alta_qtd = int(dias_alta.sum())
     dias_queda_qtd = int(dias_queda.sum())
-    vol_dias_alta = float(dias_semana.loc[dias_alta, "volume"].sum()) if dias_alta_qtd > 0 else 0.0
-    vol_dias_queda = float(dias_semana.loc[dias_queda, "volume"].sum()) if dias_queda_qtd > 0 else 0.0
-    vol_total_semana = float(dias_semana["volume"].sum())
+    vol_fin = dias_semana["fechamento"].astype(float) * dias_semana["volume"].astype(float)
+    vol_dias_alta = float(vol_fin[dias_alta].sum()) if dias_alta_qtd > 0 else 0.0
+    vol_dias_queda = float(vol_fin[dias_queda].sum()) if dias_queda_qtd > 0 else 0.0
+    vol_total_semana = float(vol_fin.sum())
     UDVR = (vol_dias_alta / vol_total_semana) * 100.0 if vol_total_semana > 0 else 0.0
     DDVR = (vol_dias_queda / vol_total_semana) * 100.0 if vol_total_semana > 0 else 0.0
 

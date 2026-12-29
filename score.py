@@ -24,7 +24,7 @@ from metricas import (
     calcular_metricas_semanais,
     carregar_precos,
 )
-from tape import calcular_tape
+from tape import calcular_tape, serie_tape
 
 
 def _limitar(valor, minimo, maximo):
@@ -107,6 +107,7 @@ def mapa_regime_semanal():
 def calcular_historico(ticker, benchmark=BENCHMARK, gravar=False):
     semanal = calcular_metricas_semanais(ticker, benchmark, completa=True)
     diario = calcular_metricas_diarias(ticker)
+    tape_semanas = serie_tape(diario)
     base = semanal.dropna(subset=["rs_ratio", "rs_momentum", "volume_relative", "relative_return"])
     mapa_regime = mapa_regime_semanal()
     resultados = []
@@ -123,6 +124,7 @@ def calcular_historico(ticker, benchmark=BENCHMARK, gravar=False):
         total = _limitar(cf + trend + mom, 0.0, 100.0)
         acima_200 = int(float(diaria["fechamento"]) > float(diaria["sma200"]))
         regime_ok = bool(mapa_regime.get(data_semana.date().isoformat(), False))
+        tape_semana = tape_semanas.get(data_semana.date().isoformat(), {})
         resultados.append(
             {
                 "ticker": ticker,
@@ -140,10 +142,10 @@ def calcular_historico(ticker, benchmark=BENCHMARK, gravar=False):
                 "acima_200": acima_200,
                 "regime_ok": regime_ok,
                 "fluxo": classificar_fluxo(round(cf, 2), round(total, 2), acima_200, regime_ok),
-                "UDVR": None,
-                "DDVR": None,
-                "up_day_vol_pct": None,
-                "down_day_vol_pct": None,
+                "UDVR": tape_semana.get("UDVR"),
+                "DDVR": tape_semana.get("DDVR"),
+                "up_day_vol_pct": tape_semana.get("up_day_vol_pct"),
+                "down_day_vol_pct": tape_semana.get("down_day_vol_pct"),
                 "flags": [],
             }
         )

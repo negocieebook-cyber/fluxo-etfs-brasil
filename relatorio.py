@@ -255,6 +255,48 @@ def _grafico_evolucao_html():
     )
 
 
+def _camada_amplitude_html(data_semana):
+    """Camada 4: amplitude dos ETFs monitorados + apetite a risco (dado Yahoo)."""
+    try:
+        from camadas import amplitude_mercado, painel_macro
+        amp = amplitude_mercado(data_semana)
+        macro = painel_macro()
+    except Exception as erro:
+        print(f"camada amplitude/macro indisponivel: {erro}")
+        return ""
+    partes = ["<h2>Camada 4 — Amplitude dos ETFs e apetite a risco</h2>"]
+    if amp:
+        partes.append(
+            "<p style='font-size:12px;color:var(--cinza)'>Amplitude dos "
+            f"{amp['n']} ETFs monitorados (sem o BOVA11): quantos estão acima das médias, "
+            "sobem x caem na semana, novos altos x novos baixos em 52 semanas e onde o volume rolou.</p>"
+            "<div class='cards'>"
+            f"<div class='card'><div class='lbl'>Acima da média de 200 dias</div><div class='val'>{amp['pct_acima_200']}%</div></div>"
+            f"<div class='card'><div class='lbl'>Acima da média de 50 dias</div><div class='val'>{amp['pct_acima_50']}%</div></div>"
+            f"<div class='card'><div class='lbl'>Sobem x caem na semana</div><div class='val'>{amp['avancam']} x {amp['caem']}</div></div>"
+            f"<div class='card'><div class='lbl'>Novos altos x baixos (52 sem)</div><div class='val'>{amp['novos_altos']} x {amp['novos_baixos']}</div></div>"
+            f"<div class='card'><div class='lbl'>Volume em dias de alta</div><div class='val'>{amp['vol_dias_alta_pct']}%</div></div>"
+            "</div>"
+        )
+    if macro and macro.get("itens"):
+        a = macro["apetite"]
+        cor = {"favoravel": ("#2e7d5b", "#eaf5ee", "#1b5e20"), "defensivo": ("#b23b2e", "#fbeceb", "#9e3b2e")}.get(a["classe"], ("#b58a2e", "#fdf6e3", "#7a5a12"))
+        partes.append(
+            f"<div style='margin:8px 0;padding:8px 12px;border-radius:8px;font-weight:600;border:1px solid {cor[0]};background:{cor[1]};color:{cor[2]};'>"
+            f"Apetite a risco: {a['label']} &nbsp;·&nbsp; {a['regra']}</div>"
+            "<table><thead><tr><th>Indicador</th><th>O que mede</th><th class='num'>Último</th><th class='num'>Δ 5 sessões</th><th class='num'>Δ 20 sessões</th></tr></thead><tbody>"
+        )
+        for m in macro["itens"]:
+            v5 = f"{m['var_5d']:+.2f}%" if m["var_5d"] is not None else "n/d"
+            v20 = f"{m['var_20d']:+.2f}%" if m["var_20d"] is not None else "n/d"
+            partes.append(
+                f"<tr><td style='font-weight:700'>{m['nome']}</td><td style='font-size:9.5px'>{m['descricao']}</td>"
+                f"<td class='num'>{m['valor']:.2f}</td><td class='num'>{v5}</td><td class='num'>{v20}</td></tr>"
+            )
+        partes.append("</tbody></table><p style='font-size:11px;color:var(--cinza)'>Série de fechamento Yahoo Finance. Contexto de regime, não sinal de compra.</p>")
+    return "".join(partes)
+
+
 def _html(temas, data_semana):
     gauge_nome, gauge_classe, fortes = _gauge(temas)
     regime = _regime()
@@ -318,6 +360,7 @@ def _html(temas, data_semana):
         watch_html = f"<p class='sub' style='margin-top:6px'><b>Watchlist (for&ccedil;a relativa sem sinal de compra em regime defensivo):</b> {watch_items}. S&oacute; viram sinal quando o BOVA11 voltar a fechar acima da m&eacute;dia de 200 dias.</p>"
 
     linha_tempo = _grafico_evolucao_html()
+    camada_html = _camada_amplitude_html(data_semana)
 
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Fluxo de ETFs — Brasil</title><style>{CSS}</style></head><body>
@@ -364,6 +407,8 @@ def _html(temas, data_semana):
 <h2>Detalhe por tema — cada ETF discriminado</h2>
 <p style="font-size:12px;color:var(--cinza)">CF (0-40) &eacute; um <b>proxy de press&atilde;o de volume e pre&ccedil;o</b>: volume relativo da semana ponderado pelo retorno contra o BOVA11. N&atilde;o &eacute; fluxo institucional nem capta&ccedil;&atilde;o/resgate de cotas. UDVR/DDVR = % do volume financeiro da semana em dias de alta/baixa (r&eacute;gua TTI: 61-68% leve; 80-83% padr&atilde;o; 83-89% confirmada; &le;41% tape contra; queda &ge;67% distribui&ccedil;&atilde;o confirmada). Sinal "Entrando" exige CF &ge; 15, score &ge; 60, pre&ccedil;o acima da m&eacute;dia de 200 dias E BOVA11 acima da m&eacute;dia de 200 dias (regime).</p>
 {''.join(temas_html)}
+
+{camada_html}
 
 {linha_tempo}
 
@@ -426,6 +471,21 @@ def gerar_relatorio():
     ]
     if watch_etfs and not regime["favoravel"]:
         linhas.append("Watchlist (sem sinal de compra em regime defensivo): " + ", ".join(f"{e['ticker']} ({e['score']:.0f})" for e in watch_etfs) + ".")
+    try:
+        from camadas import amplitude_mercado, painel_macro
+        amp = amplitude_mercado(data_semana)
+        if amp:
+            linhas.append(
+                f"Amplitude dos ETFs ({amp['n']}): {amp['pct_acima_200']}% acima da 200 dias; "
+                f"{amp['avancam']} sobem x {amp['caem']} caem; {amp['novos_altos']} novos altos x {amp['novos_baixos']} novos baixos; "
+                f"{amp['vol_dias_alta_pct']}% do volume em dias de alta."
+            )
+        macro = painel_macro()
+        vix = next((i for i in macro.get("itens", []) if i["simbolo"] == "^VIX"), None)
+        if vix:
+            linhas.append(f"Apetite a risco: {macro['apetite']['label']} (VIX {vix['valor']:.2f}; {vix['var_20d']:+.1f}% em 20 dias).")
+    except Exception as erro:
+        print(f"resumo amplitude/macro indisponivel: {erro}")
     resumo = "\n".join(linhas)
     return caminho_html, caminho_pdf, resumo
 

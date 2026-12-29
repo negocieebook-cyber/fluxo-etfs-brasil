@@ -85,6 +85,12 @@ def main():
     scores, falhas_scores = recalcular_scores()
     print(f"Scores: {scores} ETFs OK; falhas={falhas_scores or 'nenhuma'}")
 
+    try:
+        from camadas import coletar_macro
+        coletar_macro()
+    except Exception as erro:
+        print(f"macro indisponivel ({erro})")
+
     print("Calculando scores por tema...")
     temas = calcular_scores_por_tema()
     print(f"Temas: {len(temas)}")
