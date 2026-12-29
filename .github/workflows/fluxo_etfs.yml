@@ -2,10 +2,27 @@ name: Fluxo ETF Brasil
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Rodar sem enviar ao Telegram e sem commitar"
+        required: false
+        default: false
+        type: boolean
+      forcar:
+        description: "Ignorar a trava de semana ja entregue"
+        required: false
+        default: false
+        type: boolean
 
-  # Sábado 11:00 UTC = 08:00 BRT (Brasília UTC-3): relatório semanal de fluxo.
+  # SABADO 12:17 UTC = 09:17 BRT — reserva do GitHub. O disparo principal e o
+  # agendador local as 08:00 BRT via workflow_dispatch. O schedule do GitHub
+  # atrasa horas; por isso fica depois e a trava de duplicidade evita reenvio.
   schedule:
-    - cron: "0 11 * * 6"
+    - cron: "17 12 * * 6"
+
+concurrency:
+  group: fluxo-etfs-semanal
+  cancel-in-progress: false
 
 jobs:
   fluxo-etfs:
@@ -15,13 +32,14 @@ jobs:
       contents: write
 
     env:
-      TOKEN_BRAPI: ${{ secrets.TOKEN_BRAPI }}
       TOKEN_TELEGRAM: ${{ secrets.TOKEN_TELEGRAM }}
       CHAT_ID_TELEGRAM: ${{ secrets.CHAT_ID_TELEGRAM }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
@@ -37,16 +55,26 @@ jobs:
         run: python -m playwright install --with-deps chromium
 
       - name: Run Fluxo ETF Brasil
-        run: python main.py
-
-      - name: Commit historico semanal
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          FORCAR: ${{ inputs.forcar || false }}
         run: |
-          git config user.name "fluxo-etfs-bot"
-          git config user.email "fluxo-etfs-bot@users.noreply.github.com"
-          git add historico/semanal.csv
-          if ! git diff --cached --quiet; then
-            git commit -m "Historico semanal $(date +%F)"
-            git push
-          else
+          args=""
+          if [ "$DRY_RUN" = "true" ]; then args="$args --dry-run"; fi
+          if [ "$FORCAR" = "true" ]; then args="$args --forcar"; fi
+          python main.py $args
+
+      - name: Commit historico auditavel
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git add historico/semanal.csv historico/ultima_entrega.json .keepalive
+          if git diff --cached --quiet; then
             echo "historico sem mudanca; nada a salvar"
+          else
+            git commit -m "Historico semanal $(date -u +%F)"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
