@@ -22,10 +22,12 @@ def criar_tabelas():
                 minima REAL,
                 fechamento REAL,
                 volume INTEGER,
+                fonte TEXT,
                 PRIMARY KEY (ticker, data)
             )
             """
         )
+        _garantir_coluna(conn, "precos", "fonte", "TEXT")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS scores (
@@ -41,13 +43,24 @@ def criar_tabelas():
                 UDVR REAL,
                 DDVR REAL,
                 up_day_vol_pct REAL,
+                fechamento REAL,
+                sma200 REAL,
+                rsi14 REAL,
+                acima_200 INTEGER,
                 PRIMARY KEY (ticker, data_semana)
             )
             """
         )
-        _garantir_coluna(conn, "scores", "UDVR", "REAL")
-        _garantir_coluna(conn, "scores", "DDVR", "REAL")
-        _garantir_coluna(conn, "scores", "up_day_vol_pct", "REAL")
+        for coluna, tipo in (
+            ("UDVR", "REAL"),
+            ("DDVR", "REAL"),
+            ("up_day_vol_pct", "REAL"),
+            ("fechamento", "REAL"),
+            ("sma200", "REAL"),
+            ("rsi14", "REAL"),
+            ("acima_200", "INTEGER"),
+        ):
+            _garantir_coluna(conn, "scores", coluna, tipo)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS scores_tema (
@@ -72,13 +85,13 @@ def _garantir_coluna(conn, tabela, coluna, tipo):
         conn.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}")
 
 
-def salvar_precos(ticker, linhas):
+def salvar_precos(ticker, linhas, fonte=None):
     with conectar() as conn:
         conn.executemany(
             """
             INSERT OR REPLACE INTO precos (
-                ticker, data, abertura, maxima, minima, fechamento, volume
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ticker, data, abertura, maxima, minima, fechamento, volume, fonte
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -89,24 +102,33 @@ def salvar_precos(ticker, linhas):
                     linha["minima"],
                     linha["fechamento"],
                     linha["volume"],
+                    linha.get("fonte") or fonte,
                 )
                 for linha in linhas
             ],
         )
 
 
+def apagar_precos(ticker):
+    with conectar() as conn:
+        conn.execute("DELETE FROM precos WHERE ticker = ?", (ticker,))
+
+
 def gravar_score(ticker, data_semana, score, cf, trend, mom, rs_ratio, rs_momentum,
-                 volume_relative, UDVR=None, DDVR=None, up_day_vol_pct=None):
+                 volume_relative, UDVR=None, DDVR=None, up_day_vol_pct=None,
+                 fechamento=None, sma200=None, rsi14=None, acima_200=None):
     with conectar() as conn:
         conn.execute(
             """
             INSERT OR REPLACE INTO scores (
                 ticker, data_semana, score, cf, trend, mom,
-                rs_ratio, rs_momentum, volume_relative, UDVR, DDVR, up_day_vol_pct
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                rs_ratio, rs_momentum, volume_relative,
+                UDVR, DDVR, up_day_vol_pct, fechamento, sma200, rsi14, acima_200
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (ticker, data_semana, score, cf, trend, mom, rs_ratio, rs_momentum,
-             volume_relative, UDVR, DDVR, up_day_vol_pct),
+             volume_relative, UDVR, DDVR, up_day_vol_pct,
+             fechamento, sma200, rsi14, acima_200),
         )
 
 

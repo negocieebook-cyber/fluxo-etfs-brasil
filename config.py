@@ -28,7 +28,7 @@ BENCHMARK = "BOVA11"
 # Representa "onde o dinheiro esta entrando" por tema.
 TEMAS_ETFS = {
     "Ibovespa (Amplo BR)": ["BOVV11", "BOVB11", "BRAZ11"],
-    "Dividendos / Valor": ["DIVO11", "TIRB11"],
+    "Dividendos / Valor": ["DIVO11"],
     "Small Caps": ["SMAL11", "SMAB11", "SMAC11"],
     "Financeiro": ["FIND11"],
     "ESG / Sustentabilidade": ["ISUS11"],

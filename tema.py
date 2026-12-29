@@ -1,11 +1,13 @@
 """Score por tema (grupo de ETFs) e quadrante RRG.
 
-Le valores ja calculados por ETF e consolida o TEMA pela media dos componentes
-(cf, trend, mom). Simples e determinístico.
+O tema e a media simples dos ETFs que o compoem. Cada ETF carrega o seu proprio
+sinal (fluxo + score + acima da 200); a confirmacao do tema e a fracao de ETFs
+com sinal "Entrando" de verdade.
 """
 
 from banco import conectar, gravar_score_tema
 from config import TEMAS_ETFS, SCORE_MODERADO
+from score import classificar_fluxo, mapa_regime
 
 
 def quadrante_rrg(rs_ratio, rs_momentum):
@@ -27,30 +29,42 @@ def _ultima_semana():
 
 
 def _scores_por_ticker(data_semana):
+    regime_ok = bool(mapa_regime().get(data_semana, False))
     with conectar() as conn:
         linhas = conn.execute(
             """
             SELECT ticker, data_semana, score, cf, trend, mom,
-                   rs_ratio, rs_momentum, volume_relative
+                   rs_ratio, rs_momentum, volume_relative,
+                   UDVR, DDVR, acima_200
             FROM scores
             WHERE data_semana = ?
             """,
             (data_semana,),
         ).fetchall()
-    return {
-        linha[0]: {
-            "ticker": linha[0],
+    saida = {}
+    for linha in linhas:
+        ticker = linha[0]
+        score = float(linha[2])
+        cf = float(linha[3])
+        acima_200 = int(linha[11] or 0)
+        saida[ticker] = {
+            "ticker": ticker,
             "data_semana": linha[1],
-            "score": float(linha[2]),
-            "cf": float(linha[3]),
+            "score": score,
+            "cf": cf,
             "trend": float(linha[4]),
             "mom": float(linha[5]),
             "rs_ratio": float(linha[6]),
             "rs_momentum": float(linha[7]),
             "volume_relative": float(linha[8]),
+            "UDVR": float(linha[9] or 0),
+            "DDVR": float(linha[10] or 0),
+            "acima_200": acima_200,
+            "regime_ok": regime_ok,
+            "fluxo": classificar_fluxo(cf, score, acima_200, regime_ok),
+            "flags": [],
         }
-        for linha in linhas
-    }
+    return saida
 
 
 def calcular_tema(tema, tickers, por_ticker, data_semana, gravar=True):
@@ -68,8 +82,10 @@ def calcular_tema(tema, tickers, por_ticker, data_semana, gravar=True):
         "volume_relative": sum(por_ticker[t]["volume_relative"] for t in disponiveis) / len(disponiveis),
     }
 
+    for t in disponiveis:
+        por_ticker[t]["tema"] = tema
     entrando = sum(
-        1 for t in disponiveis if por_ticker[t]["cf"] >= 15
+        1 for t in disponiveis if por_ticker[t]["fluxo"].startswith("Entrando")
     )
     confirmacao_pct = (entrando / len(disponiveis)) * 100.0
     if confirmacao_pct >= 60.0:
@@ -115,12 +131,10 @@ def calcular_tema(tema, tickers, por_ticker, data_semana, gravar=True):
 def calcular_scores_por_tema(gravar=True):
     data_semana = _ultima_semana()
     por_ticker = _scores_por_ticker(data_semana)
-
     resultados = []
     for tema, tickers in TEMAS_ETFS.items():
         try:
             resultados.append(calcular_tema(tema, tickers, por_ticker, data_semana, gravar=gravar))
         except ValueError as erro:
             print(f"tema {tema}: {erro}")
-
     return sorted(resultados, key=lambda item: item["score"], reverse=True)

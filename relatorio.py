@@ -39,6 +39,21 @@ def retorno_semanal(ticker, data_semana):
     return (float(atual) / float(anterior) - 1.0) * 100.0
 
 
+def _regime():
+    from metricas import calcular_metricas_diarias
+    diario = calcular_metricas_diarias("BOVA11").dropna(subset=["sma200", "sma200_slope"])
+    if diario.empty:
+        return {"favoravel": False, "texto": "REGIME INDEFINIDO - BOVA11 sem historico para a media de 200 dias"}
+    u = diario.iloc[-1]
+    fech = float(u["fechamento"]); media = float(u["sma200"]); dist = (fech / media - 1) * 100
+    favoravel = fech > media
+    if favoravel:
+        texto = f"REGIME FAVORAVEL - BOVA11 {fech:.2f} acima da media de 200 dias ({media:.2f}; {dist:+.2f}%)"
+    else:
+        texto = f"REGIME DEFENSIVO - BOVA11 {fech:.2f} abaixo da media de 200 dias ({media:.2f}; {dist:+.2f}%): sem novos longs, so watchlist"
+    return {"favoravel": favoravel, "texto": texto}
+
+
 def _gauge(temas):
     fortes = sum(1 for t in temas if t["score"] >= 60)
     if fortes >= 6:
@@ -242,8 +257,11 @@ def _grafico_evolucao_html():
 
 def _html(temas, data_semana):
     gauge_nome, gauge_classe, fortes = _gauge(temas)
-    entrando = sorted([t for t in temas if t["cf"] >= 15], key=lambda t: t["cf"], reverse=True)
-    saindo = sorted([t for t in temas if t["cf"] <= 8], key=lambda t: t["cf"])[:5]
+    regime = _regime()
+    todos_etfs = [etf for t in temas for etf in t["tickers"]]
+    entrando = sorted([e for e in todos_etfs if e.get("fluxo", "").startswith("Entrando")], key=lambda e: e["cf"], reverse=True)
+    saindo = sorted([e for e in todos_etfs if e.get("fluxo") == "Saindo"], key=lambda e: e["cf"])[:5]
+    watchlist = sorted([e for e in todos_etfs if e.get("acima_200") and e["score"] >= 60], key=lambda e: e["score"], reverse=True)[:5]
     n_entrando = len(entrando)
     n_saindo = len(saindo)
 
@@ -263,7 +281,7 @@ def _html(temas, data_semana):
                 f"<td class='num'>{etf.get('score',0):.1f}</td>"
                 f"<td>{_fluxo_badge(etf.get('fluxo','Neutro'))}</td>"
                 f"<td class='num'>{etf.get('volume_relative',0):.1f}x</td>"
-                f"<td class='num'>{etf.get('UDVR',0):.1f} | {etf.get('DDVR',0):.1f}</td>"
+                f"<td class='num'>{etf.get('UDVR',0):.0f}% | {etf.get('DDVR',0):.0f}%</td>"
                 f"<td class='flags'>{flags}</td></tr>"
             )
         return "\n".join(linhas)
@@ -279,47 +297,56 @@ def _html(temas, data_semana):
             f"<span class='qb q-{t['quadrante'].lower()}'>{t['quadrante']}</span></div>"
             f"<table><thead><tr><th>ETF</th><th class='num'>Ret.Sem</th><th class='num'>CF</th>"
             f"<th class='num'>Trend</th><th class='num'>Mom</th><th class='num'>Score</th>"
-            f"<th>Fluxo</th><th class='num'>Vol.Rel</th><th class='num'>UDVR|DDVR</th><th>Sinais</th></tr></thead>"
+            f"<th>Fluxo</th><th class='num'>Vol.Rel</th><th class='num'>UDVR % | DDVR %</th><th>Sinais</th></tr></thead>"
             f"<tbody>{tickers_html}</tbody></table>"
         )
 
     entrando_items = "".join(
-        f"<li><b>{t['tema']}</b> — CF {t['cf']:.0f}, score {t['score']:.0f}, "
-        f"volume {t['volume_relative']:.1f}x, confirmação {t['confirmacao'].lower()}</li>"
-        for t in entrando[:5]
-    ) or "<li>Nenhum tema com entrada clara esta semana.</li>"
+        f"<li><b>{e['ticker']}</b> ({e['tema']}) - CF {e['cf']:.1f}, score {e['score']:.1f}, "
+        f"volume {e['volume_relative']:.2f}x, {e['fluxo'].lower()}</li>"
+        for e in entrando[:8]
+    ) or "<li>Nenhum ETF passou nos tres criterios (CF, score e acima da 200) esta semana.</li>"
 
     saindo_items = "".join(
-        f"<li><b>{t['tema']}</b> — CF {t['cf']:.0f}, score {t['score']:.0f}</li>"
-        for t in saindo
-    ) or "<li>Nenhum tema com saída marcante.</li>"
+        f"<li><b>{e['ticker']}</b> ({e['tema']}) - CF {e['cf']:.1f}, score {e['score']:.1f}</li>"
+        for e in saindo
+    ) or "<li>Nenhum ETF com CF <= 8 esta semana.</li>"
+
+    watch_items = ", ".join(f"{e['ticker']} ({e['score']:.0f})" for e in watchlist)
+    watch_html = ""
+    if watch_items and not regime["favoravel"]:
+        watch_html = f"<p class='sub' style='margin-top:6px'><b>Watchlist (for&ccedil;a relativa sem sinal de compra em regime defensivo):</b> {watch_items}. S&oacute; viram sinal quando o BOVA11 voltar a fechar acima da m&eacute;dia de 200 dias.</p>"
 
     linha_tempo = _grafico_evolucao_html()
 
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Fluxo de ETFs — Brasil</title><style>{CSS}</style></head><body>
-<h1>Fluxo de ETFs — Brasil</h1>
-<div class="sub">Onde o dinheiro está entrando · Semana {data_semana}</div>
+<h1>Fluxo de ETFs - Brasil</h1>
+<div class="sub">Press&atilde;o de volume e pre&ccedil;o (proxy) &mdash; Semana {data_semana}</div>
 <div class="header-div"></div>
+<div style="margin:8px 0 14px;padding:10px 14px;border-radius:8px;font-weight:600;border:1px solid {'#2e7d5b' if regime['favoravel'] else '#b23b2e'};background:{'#eaf5ee' if regime['favoravel'] else '#fbeceb'};color:{'#1b5e20' if regime['favoravel'] else '#9e3b2e'};">
+  {regime['texto']}{'' if regime['favoravel'] else ' &nbsp;|&nbsp; Os sinais abaixo s&atilde;o watchlist: n&atilde;o s&atilde;o ordem de compra.'}
+</div>
 <div class="cards">
   <div class="card"><div class="lbl">Market Flow Gauge</div>
     <div class="val {gauge_classe}">{gauge_nome}</div>
     <div style="font-size:11px;color:var(--cinza)">{fortes} de {len(temas)} temas com score ≥ 60</div></div>
   <div class="card"><div class="lbl">Temas monitorados</div><div class="val">{len(temas)}</div>
     <div style="font-size:11px;color:var(--cinza)">fundos de índice B3</div></div>
-  <div class="card"><div class="lbl">Temas com fluxo entrando</div><div class="val verde">{n_entrando}</div>
+  <div class="card"><div class="lbl">Temas com press&atilde;o compradora (proxy)</div><div class="val verde">{n_entrando}</div>
     <div style="font-size:11px;color:var(--cinza)">CF ≥ 15</div></div>
-  <div class="card"><div class="lbl">Temas com fluxo saindo</div><div class="val vermelho">{n_saindo}</div>
+  <div class="card"><div class="lbl">Temas com press&atilde;o vendedora (proxy)</div><div class="val vermelho">{n_saindo}</div>
     <div style="font-size:11px;color:var(--cinza)">CF ≤ 8</div></div>
 </div>
 
 <h2>Leitura rápida</h2>
 <div class="resumo">
-  <div><h2 style="margin-top:6px">📈 Onde o dinheiro está entrando</h2>
+  <div><h2 style="margin-top:6px">ETFs com press&atilde;o compradora (proxy)</h2>
     <ul>{entrando_items}</ul></div>
-  <div class="saindo"><h2 style="margin-top:6px">📉 Onde o dinheiro está saindo</h2>
+  <div class="saindo"><h2 style="margin-top:6px">ETFs com press&atilde;o vendedora</h2>
     <ul>{saindo_items}</ul></div>
 </div>
+{watch_html}
 
 <h2>Ranking por tema</h2>
 <table>
@@ -335,8 +362,7 @@ def _html(temas, data_semana):
   for i, t in enumerate(temas, 1))}</tbody></table>
 
 <h2>Detalhe por tema — cada ETF discriminado</h2>
-<p style="font-size:12px;color:var(--cinza)">CF = Capital Flow (0-40): mais alto = mais dinheiro entrando no fundo.
-UDVR/DDVR = volume médio em dias de alta / baixa vs média 30 dias (&gt;1.5x indica acumulação/distribuição).</p>
+<p style="font-size:12px;color:var(--cinza)">CF (0-40) &eacute; um <b>proxy de press&atilde;o de volume e pre&ccedil;o</b>: volume relativo da semana ponderado pelo retorno contra o BOVA11. N&atilde;o &eacute; fluxo institucional nem capta&ccedil;&atilde;o/resgate de cotas. UDVR/DDVR = % do volume financeiro da semana em dias de alta/baixa (r&eacute;gua TTI: 61-68% leve; 80-83% padr&atilde;o; 83-89% confirmada; &le;41% tape contra; queda &ge;67% distribui&ccedil;&atilde;o confirmada). Sinal "Entrando" exige CF &ge; 15, score &ge; 60, pre&ccedil;o acima da m&eacute;dia de 200 dias E BOVA11 acima da m&eacute;dia de 200 dias (regime).</p>
 {''.join(temas_html)}
 
 {linha_tempo}
@@ -386,14 +412,21 @@ def gerar_relatorio():
     except Exception as erro:
         print(f"PDF nao gerado (chromium do playwright ausente?): {erro}")
 
-    resumo = "\n".join(
-        [
-            f"Fluxo de ETFs — Semana {data_semana}",
-            f"{len(temas)} temas monitorados.",
-            f"Entrando: {', '.join(t['tema'] for t in sorted([t for t in temas if t['cf']>=15], key=lambda t:t['cf'], reverse=True)[:5])}.",
-            f"Saindo: {', '.join(t['tema'] for t in sorted([t for t in temas if t['cf']<=8], key=lambda t:t['cf'])[:3])}.",
-        ]
-    )
+    regime = _regime()
+    todos_etfs = [etf for t in temas for etf in t["tickers"]]
+    entrando_etfs = sorted([e for e in todos_etfs if e.get("fluxo", "").startswith("Entrando")], key=lambda e: e["cf"], reverse=True)
+    saindo_etfs = sorted([e for e in todos_etfs if e.get("fluxo") == "Saindo"], key=lambda e: e["cf"])[:5]
+    watch_etfs = sorted([e for e in todos_etfs if e.get("acima_200") and e["score"] >= 60], key=lambda e: e["score"], reverse=True)[:5]
+    linhas = [
+        regime["texto"],
+        f"Fluxo de ETFs - Semana {data_semana} (proxy de volume e preco)",
+        f"{len(temas)} temas monitorados; {len(todos_etfs)} ETFs com score.",
+        f"Entrando (CF>=15 + score>=60 + acima da 200 + regime): {', '.join(e['ticker'] for e in entrando_etfs[:8]) or 'nenhum ETF passou nos tres criterios e no regime'}.",
+        f"Saindo (CF<=8): {', '.join(e['ticker'] for e in saindo_etfs) or 'nenhum'}.",
+    ]
+    if watch_etfs and not regime["favoravel"]:
+        linhas.append("Watchlist (sem sinal de compra em regime defensivo): " + ", ".join(f"{e['ticker']} ({e['score']:.0f})" for e in watch_etfs) + ".")
+    resumo = "\n".join(linhas)
     return caminho_html, caminho_pdf, resumo
 
 
